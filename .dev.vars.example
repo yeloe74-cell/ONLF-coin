@@ -1,0 +1,5 @@
+TELEGRAM_BOT_TOKEN=your_bot_token_here
+TELEGRAM_BOT_USERNAME=YourBotName
+JWT_SECRET=your_super_secret_key_min_32_chars
+ENCRYPTION_KEY=your_32_char_encryption_key_here
+SUPER_ADMIN_TELEGRAM_ID=123456789
