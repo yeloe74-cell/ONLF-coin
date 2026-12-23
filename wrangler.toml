@@ -1,19 +1,14 @@
-name = "olny-mining"
-main = "src/index.ts"
-compatibility_date = "2024-11-06"
-compatibility_flags = ["nodejs_compat"]
+name = "myrqua-backend"
+main = "src/worker.ts"
+compatibility_date = "2026-12-01"
 
+# D1 binding — database "myrqua" created 2026-12-23 in the approved
+# Cloudflare account (dmv19865@gmail.com). ID is an identifier, not a secret.
 [[d1_databases]]
 binding = "DB"
-database_name = "olny-db"
-database_id = "YOUR_DATABASE_ID_HERE"
+database_name = "myrqua"
+database_id = "da54444a-967a-4de9-85f4-274665e8d9f8"
 migrations_dir = "migrations"
 
-[vars]
-ENVIRONMENT = "development"
-PLATFORM_NAME = "OLNY"
-PLATFORM_VERSION = "1.0.0"
-LOG_LEVEL = "debug"
-
-[observability]
-enabled = true
+# Secrets (never commit values):
+#   wrangler secret put TELEGRAM_BOT_TOKEN
