@@ -768,11 +768,13 @@ class MyrquaService {
 
 // src/worker.ts
 var fallback = new MyrquaService(new InMemoryRepository);
-var json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
+var json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "content-type,x-telegram-init-data,idempotency-key", "access-control-allow-methods": "GET,POST,OPTIONS" } });
 var worker_default = {
   async fetch(req, env) {
     const service = env.DB ? new MyrquaService(new D1Repository(env.DB)) : fallback;
     const url = new URL(req.url);
+    if (req.method === "OPTIONS")
+      return new Response(null, { status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type,x-telegram-init-data,idempotency-key", "access-control-allow-methods": "GET,POST,OPTIONS" } });
     if (url.pathname === "/health")
       return json({ ok: true, service: "myrqua-backend", version: "0.1.0" });
     try {
