@@ -777,6 +777,22 @@ var worker_default = {
       return new Response(null, { status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type,x-telegram-init-data,idempotency-key", "access-control-allow-methods": "GET,POST,OPTIONS" } });
     if (url.pathname === "/health")
       return json({ ok: true, service: "myrqua-backend", version: "0.1.0" });
+    if (url.pathname === "/telegram/setup" && env.TELEGRAM_BOT_TOKEN) {
+      const base = "https://myrqua-backend.dmv19865.workers.dev";
+      const webApp = "https://f2q8x46z-express-myrqua-backup.apps-6.websson.cloud/";
+      const tg = (m, b) => fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${m}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }).then(r => r.json());
+      const hook = await tg("setWebhook", { url: base + "/telegram/webhook", allowed_updates: ["message"] });
+      const menu = await tg("setChatMenuButton", { menu_button: { type: "web_app", text: "Open MYRQUA", web_app: { url: webApp } } });
+      return json({ hook: hook.ok, menu: menu.ok });
+    }
+    if (url.pathname === "/telegram/webhook" && req.method === "POST" && env.TELEGRAM_BOT_TOKEN) {
+      const update = await req.json().catch(() => ({}));
+      const chatId = update.message?.chat?.id;
+      if (chatId) {
+        await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: chatId, text: "🤖 MYRQUA\nMine • Earn • Airdrop — 2027 Q4", reply_markup: { inline_keyboard: [[{ text: "🚀 Open MYRQUA", web_app: { url: "https://f2q8x46z-express-myrqua-backup.apps-6.websson.cloud/" } }]] } }) });
+      }
+      return json({ ok: true });
+    }
     try {
       const initData = req.headers.get("x-telegram-init-data") ?? "";
       if (!env.TELEGRAM_BOT_TOKEN)
