@@ -806,6 +806,14 @@ var worker_default = {
       switch (`${req.method} ${url.pathname}`) {
         case "GET /v1/me":
           return json(await service.getProfile(user.id));
+        case "GET /v1/pool": {
+          let distributed = 0, users = 0;
+          if (env.DB) {
+            const row = await env.DB.prepare("SELECT COUNT(*) AS users, COALESCE(SUM(lifetime_earned),0) AS distributed FROM users").first();
+            users = row?.users ?? 0; distributed = row?.distributed ?? 0;
+          }
+          return json({ pool: 500000000, distributed, left: 500000000 - distributed, users });
+        }
         case "POST /v1/mining/start":
           return json(await service.startMining(user.id));
         case "POST /v1/mining/claim":
