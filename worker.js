@@ -831,8 +831,17 @@ var worker_default = {
           return json(await service.upgradeHz(user.id));
         case "POST /v1/streak/checkin":
           return json(await service.checkInStreak(user.id));
-        case "POST /v1/tasks/complete":
+        case "POST /v1/tasks/complete": {
+          const chats = { "tg-channel": "@MYRQUA_MYQ", "tg-group": "@MYRQUA_Community" };
+          const chat = chats[String(body.taskId)];
+          if (chat) {
+            const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/getChatMember?chat_id=${chat}&user_id=${auth.user.id}`).then(x => x.json()).catch(() => null);
+            const status = r?.result?.status;
+            if (!["member", "administrator", "creator"].includes(status))
+              return json({ error: "not_member", message: "Join first, then claim" }, 403);
+          }
           return json(await service.completeTask(user.id, String(body.taskId)));
+        }
         case "POST /v1/spin":
           return json(await service.spin(user.id, Date.now(), idem));
         case "POST /v1/spin/ad":
