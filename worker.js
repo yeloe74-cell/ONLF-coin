@@ -801,7 +801,12 @@ var worker_default = {
       if (!auth.ok || !auth.user)
         return json({ error: "unauthorized", reason: auth.reason }, 401);
       const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
-      const user = await service.createUser(auth.user.id, auth.user.username ?? "", Date.now(), typeof body.referredBy === "string" ? body.referredBy : null);
+      let referredBy = typeof body.referredBy === "string" ? body.referredBy : null;
+      if (referredBy && /^\d+$/.test(referredBy) && env.DB) {
+        const ref = await env.DB.prepare("SELECT id FROM users WHERE telegram_id = ?").bind(Number(referredBy)).first();
+        referredBy = ref?.id ?? null;
+      }
+      const user = await service.createUser(auth.user.id, auth.user.username ?? "", Date.now(), referredBy);
       const idem = req.headers.get("idempotency-key") ?? undefined;
       switch (`${req.method} ${url.pathname}`) {
         case "GET /v1/me":
