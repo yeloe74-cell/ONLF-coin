@@ -789,7 +789,7 @@ var worker_default = {
       const update = await req.json().catch(() => ({}));
       const chatId = update.message?.chat?.id;
       if (chatId) {
-        await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: chatId, text: "🤖 MYRQUA\nMine • Earn • Airdrop — 2027 Q4", reply_markup: { inline_keyboard: [[{ text: "🚀 Open MYRQUA", web_app: { url: "https://f2q8x46z-express-myrqua-backup.apps-6.websson.cloud/" } }]] } }) });
+        await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: chatId, text: "🤖 Beep boop! I'm your MYRQUA robot\nI mine Game Coins for you every 6 hours.\nFeed me power, spin my wheel, and let's fill the jar together! 🪙", reply_markup: { inline_keyboard: [[{ text: "🚀 Open MYRQUA", web_app: { url: "https://f2q8x46z-express-myrqua-backup.apps-6.websson.cloud/" } }]] } }) });
       }
       return json({ ok: true });
     }
