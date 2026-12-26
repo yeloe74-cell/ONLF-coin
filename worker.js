@@ -256,7 +256,6 @@ var CONFIG = {
   tasks: [
     { id: "daily_mine_3", kind: "daily", reward: 20, target: 3, metric: "mines" },
     { id: "daily_power_ad_2", kind: "daily", reward: 10, target: 2, metric: "powerAds" },
-    { id: "daily_social_youtube", kind: "daily", reward: 5, target: 1, metric: "social" },
     { id: "daily_social_x", kind: "daily", reward: 5, target: 1, metric: "social" },
     { id: "once_join_channel", kind: "once", reward: 50, target: 1, metric: "manual" },
     { id: "once_join_group", kind: "once", reward: 30, target: 1, metric: "manual" },
@@ -644,6 +643,17 @@ class MyrquaService {
       return { reward: task.reward, balance: u.balance };
     });
   }
+  async claimYoutubeDaily(id, dateStr, now = Date.now()) {
+    return this.withDb((db) => {
+      const u = this.user(db, id);
+      this.touchDaily(u, now);
+      const done = db.taskCompletions.some((c) => c.userId === id && c.taskId === "daily_youtube_video" && c.date === dateStr);
+      if (done) throw new GameError("already claimed today");
+      db.taskCompletions.push({ userId: id, taskId: "daily_youtube_video", date: dateStr, at: now });
+      this.credit(db, u, 20, "task:daily_youtube_video", now);
+      return { reward: 20, balance: u.balance };
+    });
+  }
   spinsAvailable(db, u, now) {
     const today = day(now);
     if (u.spinDate !== today) {
@@ -766,6 +776,14 @@ class MyrquaService {
   }
 }
 
+
+// Daily YouTube anti-fake task
+const ytDate = () => new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Yangon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const sha256hex = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,"0")).join("");
+const normCode = (c) => String(c||"").trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
+async function cfgGet(env,k){ if(!env.DB) return null; const r=await env.DB.prepare("SELECT value FROM system_config WHERE key=?").bind(k).first(); return r?.value ?? null; }
+async function cfgSet(env,k,v){ await env.DB.prepare("INSERT INTO system_config(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(k,String(v)).run(); }
+
 // src/worker.ts
 var fallback = new MyrquaService(new InMemoryRepository);
 var json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "content-type,x-telegram-init-data,idempotency-key", "access-control-allow-methods": "GET,POST,OPTIONS" } });
@@ -792,6 +810,16 @@ var worker_default = {
         await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: chatId, text: "🤖 Beep boop! I'm your MYRQUA robot\nI mine Game Coins for you every 6 hours.\nFeed me power, spin my wheel, and let's fill the jar together! 🪙", reply_markup: { inline_keyboard: [[{ text: "🚀 Open MYRQUA", web_app: { url: "https://f2q8x46z-express-myrqua-backup.apps-6.websson.cloud/" } }]] } }) });
       }
       return json({ ok: true });
+    }
+    if (url.pathname === "/v1/admin/youtube-daily" && req.method === "POST") {
+      if (!env.ADMIN_SECRET || req.headers.get("x-admin-secret") !== env.ADMIN_SECRET) return json({error:"forbidden"},403);
+      if (!env.DB) return json({error:"no db"},500);
+      const b = await req.json().catch(()=>({}));
+      const date = String(b.date||ytDate()), urlv = String(b.url||""), code = normCode(b.code);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//.test(urlv) || code.length < 4) return json({error:"bad date/url/code"},400);
+      await cfgSet(env,"yt_daily_date",date); await cfgSet(env,"yt_daily_url",urlv);
+      await cfgSet(env,"yt_daily_code_hash", await sha256hex(date+":"+code));
+      return json({ok:true,date,url:urlv});
     }
     try {
       const initData = req.headers.get("x-telegram-init-data") ?? "";
@@ -854,6 +882,27 @@ var worker_default = {
           return json(await service.unstakeEarly(user.id, String(body.stakeId)));
         case "GET /v1/ledger":
           return json(await service.ledger(user.id));
+        case "GET /v1/tasks/youtube-daily": {
+          const date = ytDate();
+          const [cdate, curl] = [await cfgGet(env,"yt_daily_date"), await cfgGet(env,"yt_daily_url")];
+          const claimed = env.DB ? !!(await env.DB.prepare("SELECT 1 AS x FROM task_completions WHERE user_id=? AND task_id='daily_youtube_video' AND date=?").bind(user.id,date).first()) : false;
+          const attempts = Number(await cfgGet(env,`yt_attempts:${user.id}:${date}`) || 0);
+          return json({ date, url: cdate===date ? curl : null, reward: 20, claimed, attemptsLeft: Math.max(0,5-attempts) });
+        }
+        case "POST /v1/tasks/youtube-daily/claim": {
+          const date = ytDate();
+          const [cdate, chash] = [await cfgGet(env,"yt_daily_date"), await cfgGet(env,"yt_daily_code_hash")];
+          if (!env.DB || cdate !== date || !chash) return json({error:"no_video_today"},400);
+          const akey = `yt_attempts:${user.id}:${date}`;
+          const attempts = Number(await cfgGet(env,akey) || 0);
+          if (attempts >= 5) return json({error:"too_many_attempts"},429);
+          const code = normCode(body.code);
+          if (!code || await sha256hex(date+":"+code) !== chash) {
+            await cfgSet(env,akey,attempts+1);
+            return json({error:"wrong_code",attemptsLeft:Math.max(0,4-attempts)},400);
+          }
+          return json(await service.claimYoutubeDaily(user.id, date));
+        }
         default:
           return json({ error: "not found" }, 404);
       }
