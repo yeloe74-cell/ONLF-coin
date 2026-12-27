@@ -783,6 +783,14 @@ const sha256hex = async (t) => [...new Uint8Array(await crypto.subtle.digest("SH
 const normCode = (c) => String(c||"").trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
 async function cfgGet(env,k){ if(!env.DB) return null; const r=await env.DB.prepare("SELECT value FROM system_config WHERE key=?").bind(k).first(); return r?.value ?? null; }
 async function cfgSet(env,k,v){ await env.DB.prepare("INSERT INTO system_config(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(k,String(v)).run(); }
+const YT_OWNER_IDS = new Set([9020145004,8215052637,9172823250]);
+async function setYoutubeDaily(env,b){
+  const date = String(b.date||ytDate()), urlv = String(b.url||""), code = normCode(b.code);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//.test(urlv) || code.length < 4) return {error:"bad date/url/code",status:400};
+  await cfgSet(env,"yt_daily_date",date); await cfgSet(env,"yt_daily_url",urlv);
+  await cfgSet(env,"yt_daily_code_hash", await sha256hex(date+":"+code));
+  return {ok:true,date,url:urlv};
+}
 
 // src/worker.ts
 var fallback = new MyrquaService(new InMemoryRepository);
@@ -815,11 +823,8 @@ var worker_default = {
       if (!env.ADMIN_SECRET || req.headers.get("x-admin-secret") !== env.ADMIN_SECRET) return json({error:"forbidden"},403);
       if (!env.DB) return json({error:"no db"},500);
       const b = await req.json().catch(()=>({}));
-      const date = String(b.date||ytDate()), urlv = String(b.url||""), code = normCode(b.code);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//.test(urlv) || code.length < 4) return json({error:"bad date/url/code"},400);
-      await cfgSet(env,"yt_daily_date",date); await cfgSet(env,"yt_daily_url",urlv);
-      await cfgSet(env,"yt_daily_code_hash", await sha256hex(date+":"+code));
-      return json({ok:true,date,url:urlv});
+      const r = await setYoutubeDaily(env,b);
+      return json(r, r.status||200);
     }
     try {
       const initData = req.headers.get("x-telegram-init-data") ?? "";
@@ -882,6 +887,12 @@ var worker_default = {
           return json(await service.unstakeEarly(user.id, String(body.stakeId)));
         case "GET /v1/ledger":
           return json(await service.ledger(user.id));
+        case "POST /v1/admin/youtube-daily/owner": {
+          if (!YT_OWNER_IDS.has(Number(auth.user.id))) return json({error:"forbidden"},403);
+          if (!env.DB) return json({error:"no db"},500);
+          const r = await setYoutubeDaily(env,body);
+          return json(r, r.status||200);
+        }
         case "GET /v1/tasks/youtube-daily": {
           const date = ytDate();
           const [cdate, curl] = [await cfgGet(env,"yt_daily_date"), await cfgGet(env,"yt_daily_url")];
